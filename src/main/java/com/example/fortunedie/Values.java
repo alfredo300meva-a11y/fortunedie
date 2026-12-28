@@ -31,36 +31,26 @@ public class Values {
         put(base, "ender_pearl", 64); put(base, "blaze_rod", 96); put(base, "nether_star", 4000);
         put(base, "elytra", 3000); put(base, "dragon_egg", 10000); put(base, "totem_of_undying", 1500);
 
-        Set<Item> craftable = new HashSet<>();
-        for (IRecipe<?> r : recipes.getRecipes()) {
-            if (!r.getRecipeOutput().isEmpty()) craftable.add(r.getRecipeOutput().getItem());
-        }
+        put(base, "netherite_scrap", 750); put(base, "netherite_ingot", 3250);
+        put(base, "netherite_block", 29250);
 
-        values.putAll(base);
+        Map<Item, Double> fallback = new LinkedHashMap<>();
         for (Item item : ForgeRegistries.ITEMS.getValues()) {
-            if (!craftable.contains(item) && !base.containsKey(item)) {
-                int rarity = new ItemStack(item).getRarity().ordinal();
-                values.put(item, 4.0 * Math.pow(8, rarity));
-            }
+            fallback.put(item, 4.0 * Math.pow(8, new ItemStack(item).getRarity().ordinal()));
         }
-
-        // Repeat until no recipe gives a cheaper price (capped to stop loops).
-        for (int pass = 0; pass < 20; pass++) {
-            boolean changed = false;
-            for (IRecipe<?> r : recipes.getRecipes()) {
-                ItemStack out = r.getRecipeOutput();
-                if (out.isEmpty() || base.containsKey(out.getItem())) continue;
-                double cost = cost(r);
-                if (cost <= 0) continue;
-                double each = cost / out.getCount();
-                Double old = values.get(out.getItem());
-                if (old == null || each < old - 0.0001) {
-                    values.put(out.getItem(), each);
-                    changed = true;
-                }
+        List<Pricing.Recipe<Item>> list = new ArrayList<>();
+        for (IRecipe<?> r : recipes.getRecipes()) {
+            ItemStack out = r.getRecipeOutput();
+            if (out.isEmpty()) continue;
+            List<List<Item>> slots = new ArrayList<>();
+            for (Ingredient ingredient : r.getIngredients()) {
+                List<Item> options = new ArrayList<>();
+                for (ItemStack option : ingredient.getMatchingStacks()) options.add(option.getItem());
+                if (!options.isEmpty()) slots.add(options);
             }
-            if (!changed) break;
+            if (!slots.isEmpty()) list.add(new Pricing.Recipe<>(out.getItem(), out.getCount(), slots));
         }
+        values.putAll(Pricing.solve(base, fallback, list));
 
         // 1.16 smithing recipes don't list their ingredients, so handle vanilla netherite here.
         for (String part : new String[]{"sword", "pickaxe", "axe", "shovel", "hoe",
@@ -69,22 +59,6 @@ public class Values {
             Item netherite = item("netherite_" + part);
             values.put(netherite, get(diamond) + get(item("netherite_ingot")));
         }
-    }
-
-    private double cost(IRecipe<?> recipe) {
-        double total = 0;
-        for (Ingredient ingredient : recipe.getIngredients()) {
-            ItemStack[] options = ingredient.getMatchingStacks();
-            if (options.length == 0) continue;
-            double cheapest = Double.MAX_VALUE;
-            for (ItemStack option : options) {
-                Double v = values.get(option.getItem());
-                if (v != null) cheapest = Math.min(cheapest, v);
-            }
-            if (cheapest == Double.MAX_VALUE) return -1;
-            total += cheapest;
-        }
-        return total;
     }
 
     private static Item item(String name) {
@@ -103,12 +77,14 @@ public class Values {
                 && !BANNED.contains(item.getRegistryName().getPath());
     }
 
-    /** Chance (0.001 to 0.9) of turning the whole stake stack into one target. */
-    public double chance(ItemStack stake, Item target) {
-        double worth = get(stake.getItem()) * stake.getCount();
+    /** Chance (0.001 to 0.9) of turning "amount" of the stake into "wanted" of the target. */
+    public double chance(ItemStack stake, int amount, Item target, int wanted) {
+        double worth = get(stake.getItem()) * amount;
         if (stake.isDamageable()) {
             worth *= (double) (stake.getMaxDamage() - stake.getDamage()) / stake.getMaxDamage();
         }
-        return Math.max(0.001, Math.min(0.9, 0.9 * worth / get(target)));
+        // Anything with "creative" in its ID is capped at 0.5%.
+        double cap = target.getRegistryName().getPath().contains("creative") ? 0.005 : 0.9;
+        return Math.max(0.001, Math.min(cap, 0.9 * worth / (get(target) * wanted)));
     }
 }

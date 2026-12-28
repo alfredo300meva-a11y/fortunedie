@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="fortunedie"
-version="1.0.0"
+version="1.1.1"
 displayName="Fortune Die"
 description='''Gamble the item in your off hand for a better one.'''
 

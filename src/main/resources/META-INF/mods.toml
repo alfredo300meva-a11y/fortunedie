@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[36,)"
+license="MIT"
+
+[[mods]]
+modId="fortunedie"
+version="1.0.0"
+displayName="Fortune Die"
+description='''Gamble the item in your off hand for a better one.'''
+
+[[dependencies.fortunedie]]
+    modId="forge"
+    mandatory=true
+    versionRange="[36.2,)"
+    ordering="NONE"
+    side="BOTH"
+[[dependencies.fortunedie]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.16.5,1.17)"
+    ordering="NONE"
+    side="BOTH"
